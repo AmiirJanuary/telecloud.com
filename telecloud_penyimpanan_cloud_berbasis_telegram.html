@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TeleCloud — Cloud Storage Berbasis Telegram</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons via CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        },
+                        telegram: {
+                            50: '#eef8fc',
+                            100: '#d7eef8',
+                            500: '#229ED9',
+                            600: '#1c88bc',
+                            700: '#166e99',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .drag-active {
+            border-color: #229ED9 !important;
+            background-color: #eef8fc !important;
+            transform: scale(1.01);
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Login Lock Screen (Nomor HP Telegram) -->
+    <div id="authLockScreen" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-sky-950 backdrop-blur-md">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200/80">
+            <!-- Header -->
+            <div class="bg-gradient-to-br from-telegram-500 to-indigo-600 p-6 text-white text-center">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center mb-3 shadow-lg">
+                    <i data-lucide="shield-check" class="w-7 h-7"></i>
+                </div>
+                <h2 class="text-xl font-bold tracking-tight">Masuk ke TeleCloud</h2>
+                <p class="text-xs text-white/85 mt-1">Login cukup pakai nomor HP lalu kelola grup penyimpanan</p>
+            </div>
+
+            <!-- Step 1: Nomor HP -->
+            <div id="authStepPhone" class="p-6 space-y-4">
+                <div>
+                    <label for="authPhoneInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Nomor HP Telegram</label>
+                    <input type="tel" id="authPhoneInput" placeholder="+62 812 3456 7890" class="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-telegram-500/30 focus:border-telegram-500">
+                    <p class="text-[11px] text-slate-400 mt-1">Cukup masukkan nomor HP saja. Jika sudah pernah membuat grup, langsung masuk ke grup tersebut.</p>
+                </div>
+                <button onclick="loginWithPhoneOnly()" class="w-full py-2.5 bg-telegram-500 hover:bg-telegram-600 text-white text-sm font-semibold rounded-xl shadow-sm transition-all active:scale-95 flex items-center justify-center gap-2">
+                    <i data-lucide="log-in" class="w-4 h-4"></i>
+                    <span>Lanjutkan</span>
+                </button>
+                <div class="p-3 rounded-xl bg-sky-50 border border-sky-200/80 text-[11px] text-sky-900 leading-relaxed">
+                    <strong>Alur Otomatis:</strong> Nomor HP yang belum punya grup akan diarahkan membuat grup penyimpanan sekali saja. Nomor yang sudah punya grup langsung masuk ke grupnya.
+                </div>
+            </div>
+
+            <!-- Step 2: Buat Grup Penyimpanan (Hanya jika belum punya grup) -->
+            <div id="authStepGroup" class="p-6 space-y-4 hidden">
+                <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200/70 text-xs text-emerald-800">
+                    Nomor <strong id="authActivePhoneLabel">+62...</strong> belum memiliki grup penyimpanan.
+                </div>
+                <div>
+                    <label for="authGroupInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Grup Penyimpanan Baru</label>
+                    <input type="text" id="authGroupInput" placeholder="Contoh: Gudang File Pribadi" class="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-telegram-500/30 focus:border-telegram-500">
+                    <p class="text-[11px] text-slate-400 mt-1">Grup ini akan disimpan untuk nomor HP Anda dan dipakai otomatis saat login berikutnya.</p>
+                </div>
+                <button onclick="createInitialStorageGroup()" class="w-full py-2.5 bg-telegram-500 hover:bg-telegram-600 text-white text-sm font-semibold rounded-xl shadow-sm transition-all active:scale-95 flex items-center justify-center gap-2">
+                    <i data-lucide="folder-plus" class="w-4 h-4"></i>
+                    <span>Buat Grup &amp; Lanjutkan</span>
+                </button>
+                <button onclick="backToPhoneStep()" class="w-full py-2 text-xs font-medium text-slate-500 hover:text-slate-800">
+                    ← Ganti Nomor HP
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <!-- Brand Logo -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-telegram-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
+                    <i data-lucide="cloud" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-none">TeleCloud</h1>
+                    <p class="text-xs text-slate-500 mt-0.5 hidden sm:block">Penyimpanan Pribadi &amp; Media Player via Telegram</p>
+                </div>
+            </div>
+
+            <!-- Right Actions -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Connection Status Pill -->
+                <button id="statusBadgeBtn" onclick="openSettingsModal()" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer">
+                    <span id="statusDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                    <span id="statusText">Mode Demo</span>
+                </button>
+
+                <!-- Upload Button (Mobile/Quick Action) -->
+                <button onclick="document.getElementById('fileInput').click()" class="hidden sm:flex items-center gap-2 bg-telegram-500 hover:bg-telegram-600 text-white text-sm font-medium px-4 py-2 rounded-xl shadow-sm transition-all active:scale-95">
+                    <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                    <span>Unggah File</span>
+                </button>
+
+                <!-- Settings Button -->
+                <button onclick="openSettingsModal()" title="Pengaturan Bot Telegram" class="p-2 text-slate-600 hover:text-telegram-600 hover:bg-telegram-50 rounded-xl transition-colors">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Lock / Logout Button -->
+                <button onclick="lockApp()" title="Kunci Website / Ganti Nomor" class="p-2 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors">
+                    <i data-lucide="lock" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <!-- Summary Stats Grid -->
+        <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <!-- Total Files -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+                <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="files" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Total File</p>
+                    <div class="flex items-baseline gap-2 mt-0.5">
+                        <h3 id="statTotalFiles" class="text-2xl font-bold text-slate-900">0</h3>
+                        <span class="text-xs text-slate-400">tersimpan</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Total Size -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+                <div class="w-12 h-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="hard-drive" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Ukuran</p>
+                    <div class="flex items-baseline gap-2 mt-0.5">
+                        <h3 id="statTotalSize" class="text-2xl font-bold text-slate-900">0 B</h3>
+                        <span class="text-xs text-slate-400">metadata lokal</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Connection Status Card -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-4">
+                <div class="flex items-center gap-4 min-w-0">
+                    <div id="statConnIconBg" class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                        <i id="statConnIcon" data-lucide="flask-conical" class="w-6 h-6"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Status Server</p>
+                        <h3 id="statConnTitle" class="text-lg font-bold text-slate-900 truncate mt-0.5">Mode Demo</h3>
+                        <p id="statConnSub" class="text-xs text-slate-400 truncate">Simulasi lokal di browser</p>
+                    </div>
+                </div>
+                <button onclick="openSettingsModal()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition-colors shrink-0">
+                    Atur
+                </button>
+            </div>
+        </section>
+
+        <!-- Drag & Drop Upload Zone -->
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="upload" class="w-4 h-4 text-indigo-600"></i>
+                        Unggah File Baru
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Batas Bot API standar Telegram: maksimal <strong>50 MB</strong> unggah / <strong>20 MB</strong> unduh langsung.</p>
+                </div>
+                <!-- Category Tag Selector -->
+                <div class="flex items-center gap-2">
+                    <label for="uploadCategory" class="text-xs font-medium text-slate-600 whitespace-nowrap">Folder/Kategori:</label>
+                    <select id="uploadCategory" class="text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                        <option value="Otomatis">Deteksi Otomatis</option>
+                        <option value="Dokumen">Dokumen</option>
+                        <option value="Gambar">Gambar</option>
+                        <option value="Video">Video</option>
+                        <option value="Arsip">Arsip</option>
+                        <option value="Lainnya">Lainnya</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Dropzone -->
+            <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-2xl p-6 sm:p-10 text-center transition-all cursor-pointer hover:border-indigo-400 hover:bg-slate-50/70" onclick="document.getElementById('fileInput').click()">
+                <input type="file" id="fileInput" class="hidden" multiple>
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
+                    <i data-lucide="cloud-upload" class="w-7 h-7"></i>
+                </div>
+                <p class="text-sm font-semibold text-slate-800">Tarik &amp; lepas file di sini, atau <span class="text-indigo-600 underline decoration-indigo-300">pilih dari perangkat</span></p>
+                <p class="text-xs text-slate-400 mt-1.5">Mendukung PDF, gambar, video, ZIP, dokumen Office, dan lainnya</p>
+            </div>
+
+            <!-- Upload Progress Bar Container -->
+            <div id="uploadProgressContainer" class="hidden mt-4 p-4 rounded-xl bg-indigo-50/70 border border-indigo-100">
+                <div class="flex items-center justify-between text-xs font-medium text-indigo-900 mb-2">
+                    <span id="uploadProgressText" class="flex items-center gap-2 truncate">
+                        <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-indigo-600"></i>
+                        Mengunggah file...
+                    </span>
+                    <span id="uploadProgressPercent">0%</span>
+                </div>
+                <div class="w-full bg-indigo-200/60 rounded-full h-2 overflow-hidden">
+                    <div id="uploadProgressBar" class="bg-indigo-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- File Explorer Section -->
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <!-- Toolbar: Filter Tabs, Search & View Toggle -->
+            <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <!-- Category Filter Tabs -->
+                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0" id="filterTabs">
+                    <button data-cat="Semua" class="filter-tab active px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all bg-slate-900 text-white whitespace-nowrap">Semua</button>
+                    <button data-cat="Gambar" class="filter-tab px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">Foto</button>
+                    <button data-cat="Video" class="filter-tab px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">Video</button>
+                    <button data-cat="Dokumen" class="filter-tab px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">Dokumen</button>
+                    <button data-cat="Arsip" class="filter-tab px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">Arsip</button>
+                    <button data-cat="Lainnya" class="filter-tab px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">Lainnya</button>
+                </div>
+
+                <!-- Search & View Toggle -->
+                <div class="flex items-center gap-2.5">
+                    <div class="relative flex-1 sm:w-64">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="searchInput" placeholder="Cari nama file..." class="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                    </div>
+
+                    <!-- View Toggle -->
+                    <div class="flex items-center bg-slate-100 p-1 rounded-xl shrink-0">
+                        <button id="viewGridBtn" onclick="setViewMode('grid')" title="Tampilan Grid" class="p-1.5 rounded-lg bg-white text-indigo-600 shadow-sm transition-all">
+                            <i data-lucide="layout-grid" class="w-4 h-4"></i>
+                        </button>
+                        <button id="viewListBtn" onclick="setViewMode('list')" title="Tampilan Daftar" class="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 transition-all">
+                            <i data-lucide="list" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Files Container -->
+            <div class="p-4 sm:p-5">
+                <!-- Grid View Container -->
+                <div id="filesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
+
+                <!-- List View Container -->
+                <div id="filesList" class="hidden overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                <th class="pb-3 pl-2">Nama File</th>
+                                <th class="pb-3">Kategori</th>
+                                <th class="pb-3">Ukuran</th>
+                                <th class="pb-3 hidden md:table-cell">ID Pesan / File</th>
+                                <th class="pb-3 hidden sm:table-cell">Tanggal</th>
+                                <th class="pb-3 text-right pr-2">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="filesTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+
+                <!-- Empty State -->
+                <div id="emptyState" class="hidden py-16 text-center">
+                    <div class="w-16 h-16 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+                        <i data-lucide="folder-open" class="w-8 h-8"></i>
+                    </div>
+                    <h3 class="text-sm font-bold text-slate-800">Tidak ada file ditemukan</h3>
+                    <p class="text-xs text-slate-500 mt-1 max-w-xs mx-auto">Unggah file pertama Anda di area atas atau ubah kata kunci pencarian / filter kategori.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-200 bg-white mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p><strong>TeleCloud</strong> — Antarmuka penyimpanan file berbasis Telegram Bot API.</p>
+            <p class="flex items-center gap-1">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i>
+                Token disimpan lokal di perangkat Anda (localStorage).
+            </p>
+        </div>
+    </footer>
+
+    <!-- Settings & Configuration Modal -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-slate-200">
+            <!-- Modal Header -->
+            <div class="sticky top-0 bg-white/95 backdrop-blur px-6 py-4 border-b border-slate-100 flex items-center justify-between z-10">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Pengaturan Server Telegram</h2>
+                        <p class="text-xs text-slate-500">Hubungkan Bot &amp; Channel Privat Anda</p>
+                    </div>
+                </div>
+                <button onclick="closeSettingsModal()" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-6 space-y-6">
+                <!-- Auto-Provisioned Status Card -->
+                <div class="p-4 rounded-2xl bg-gradient-to-br from-telegram-50 to-indigo-50 border border-telegram-100 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-telegram-500 text-white flex items-center justify-center shadow-sm">
+                                <i data-lucide="bot" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-900">Bot &amp; Grup Otomatis Aktif</h4>
+                                <p class="text-[11px] text-slate-500">Dibuat otomatis saat login nomor HP</p>
+                            </div>
+                        </div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200/70">Auto</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/60 text-xs">
+                        <div class="bg-white/80 rounded-xl p-2.5 border border-slate-200/60">
+                            <span class="text-[10px] font-semibold text-slate-400 uppercase block">Bot Penyimpanan</span>
+                            <span id="autoBotUsernameText" class="font-mono font-semibold text-slate-800">@telecloud_auto_bot</span>
+                        </div>
+                        <div class="bg-white/80 rounded-xl p-2.5 border border-slate-200/60">
+                            <span class="text-[10px] font-semibold text-slate-400 uppercase block">Grup / Channel ID</span>
+                            <span id="autoGroupIdText" class="font-mono font-semibold text-slate-800">-1000000000000</span>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                        <strong>Catatan Teknis:</strong> Di browser murni (tanpa backend), pembuatan bot &amp; grup otomatis ini berjalan sebagai <strong>simulasi</strong>. Semua file yang Anda unggah diarahkan ke grup <span id="autoGroupNameText" class="font-semibold text-slate-900">Gudang File Pribadi</span>.
+                    </p>
+                </div>
+
+                <!-- Demo Mode Toggle -->
+                <div class="flex items-center justify-between p-4 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                    <div>
+                        <h4 class="text-sm font-bold text-amber-900 flex items-center gap-1.5">
+                            <i data-lucide="flask-conical" class="w-4 h-4"></i>
+                            Mode Demo (Simulasi Lokal)
+                        </h4>
+                        <p class="text-xs text-amber-700 mt-0.5">Tetap aktif selama Anda menggunakan bot &amp; grup otomatis versi browser.</p>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer shrink-0 ml-4">
+                        <input type="checkbox" id="demoModeToggle" class="sr-only peer">
+                        <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                    </label>
+                </div>
+
+                <!-- Optional Manual Bot Config (Hidden by default) -->
+                <details class="group border border-slate-200 rounded-xl overflow-hidden">
+                    <summary class="px-4 py-3 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer flex items-center justify-between select-none hover:bg-slate-100">
+                        <span>Opsi Lanjutan: Pakai Bot Token Asli (@BotFather)</span>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-open:rotate-180 transition-transform"></i>
+                    </summary>
+                    <div id="botConfigFields" class="p-4 space-y-4 border-t border-slate-200 bg-white">
+                        <div>
+                            <label for="botTokenInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Telegram Bot Token</label>
+                            <div class="relative">
+                                <input type="password" id="botTokenInput" placeholder="Contoh: 123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw" class="w-full px-3.5 py-2.5 pr-10 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 font-mono">
+                                <button type="button" onclick="toggleTokenVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                                    <i id="tokenEyeIcon" data-lucide="eye" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="chatIdInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Chat ID Channel Privat</label>
+                            <input type="text" id="chatIdInput" placeholder="Contoh: -1001234567890" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 font-mono">
+                        </div>
+
+                        <!-- Test Connection Button & Result -->
+                        <div class="flex flex-wrap items-center gap-3 pt-1">
+                            <button type="button" id="testConnBtn" onclick="testTelegramConnection()" class="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors">
+                                <i data-lucide="wifi" class="w-4 h-4"></i>
+                                Test Koneksi Bot (getMe)
+                            </button>
+                            <span id="testConnResult" class="text-xs font-medium"></span>
+                        </div>
+                    </div>
+                </details>
+
+                <!-- Privacy Note -->
+                <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70 flex items-start gap-2.5 text-xs text-emerald-800">
+                    <i data-lucide="lock" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+                    <p><strong>Catatan Privasi:</strong> Semua konfigurasi bot &amp; grup hanya disimpan di <strong>localStorage</strong> browser perangkat ini tanpa melewati server pihak ketiga.</p>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5 rounded-b-2xl">
+                <button onclick="closeSettingsModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/70 rounded-xl transition-colors">Batal</button>
+                <button onclick="saveSettings()" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors">Simpan Pengaturan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Delete Confirmation Modal -->
+    <div id="deleteModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 border border-slate-200 text-center">
+            <div class="w-12 h-12 mx-auto rounded-full bg-red-50 text-red-600 flex items-center justify-center mb-3">
+                <i data-lucide="trash-2" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-900">Hapus File?</h3>
+            <p id="deleteModalDesc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">File akan dihapus dari daftar lokal Anda.</p>
+            <div class="flex items-center justify-center gap-2.5 mt-6">
+                <button onclick="closeDeleteModal()" class="flex-1 px-4 py-2.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">Batal</button>
+                <button id="confirmDeleteBtn" class="flex-1 px-4 py-2.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl shadow-sm transition-colors">Ya, Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Media Lightbox / Video Player Modal -->
+    <div id="previewModal" class="fixed inset-0 z-50 hidden flex-col bg-slate-950/95 backdrop-blur-md text-white">
+        <!-- Lightbox Header -->
+        <div class="flex items-center justify-between gap-4 px-4 sm:px-6 py-3.5 border-b border-white/10 shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+                <div id="previewHeaderIcon" class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+                    <i data-lucide="image" class="w-5 h-5 text-sky-400"></i>
+                </div>
+                <div class="min-w-0">
+                    <h3 id="previewFileName" class="text-sm font-semibold truncate">Nama File</h3>
+                    <p id="previewFileMeta" class="text-xs text-slate-400 truncate">0 B • Tanggal</p>
+                </div>
+            </div>
+
+            <!-- Lightbox Controls -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <!-- Zoom Controls (Photo Only) -->
+                <div id="photoZoomControls" class="hidden items-center bg-white/10 rounded-xl p-1 mr-1">
+                    <button onclick="adjustZoom(-0.25)" title="Perkecil" class="p-1.5 hover:bg-white/10 rounded-lg transition-colors">
+                        <i data-lucide="zoom-out" class="w-4 h-4"></i>
+                    </button>
+                    <span id="zoomLevelText" class="text-[11px] font-mono w-11 text-center">100%</span>
+                    <button onclick="adjustZoom(0.25)" title="Perbesar" class="p-1.5 hover:bg-white/10 rounded-lg transition-colors">
+                        <i data-lucide="zoom-in" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="resetZoom()" title="Reset Zoom" class="p-1.5 hover:bg-white/10 rounded-lg transition-colors text-slate-300">
+                        <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+
+                <button id="previewDownloadBtn" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-telegram-500 hover:bg-telegram-600 text-white rounded-xl transition-colors">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Unduh</span>
+                </button>
+                <button onclick="closePreviewModal()" title="Tutup (ESC)" class="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-xl transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Lightbox Body -->
+        <div id="previewBackdrop" class="flex-1 flex items-center justify-center p-4 sm:p-8 overflow-auto relative" onclick="handleBackdropClick(event)">
+            <!-- Loading State -->
+            <div id="previewLoading" class="hidden flex-col items-center gap-3 text-slate-300">
+                <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-sky-400"></i>
+                <p class="text-xs font-medium">Memuat media dari Telegram...</p>
+            </div>
+
+            <!-- Image Viewer -->
+            <img id="previewImage" src="" alt="Preview" class="hidden max-w-full max-h-full rounded-xl shadow-2xl object-contain transition-transform duration-200 origin-center select-none">
+
+            <!-- Video Player -->
+            <video id="previewVideo" controls playsinline class="hidden max-w-full max-h-[80vh] w-full max-w-4xl rounded-xl shadow-2xl bg-black outline-none"></video>
+
+            <!-- Demo Interactive Video Canvas Fallback -->
+            <div id="previewDemoVideoBox" class="hidden w-full max-w-2xl bg-slate-900 border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
+                <canvas id="demoVideoCanvas" width="640" height="360" class="w-full h-auto block bg-slate-950"></canvas>
+                <div class="p-4 bg-slate-900/90 flex items-center justify-between gap-3 border-t border-white/10">
+                    <button id="demoPlayPauseBtn" onclick="toggleDemoCanvasVideo()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-telegram-500 hover:bg-telegram-600 text-xs font-semibold text-white transition-colors">
+                        <i data-lucide="pause" class="w-4 h-4"></i>
+                        <span>Pause</span>
+                    </button>
+                    <p class="text-xs text-slate-400">Simulasi pemutar video Mode Demo — unggah video MP4/WebM lokal Anda untuk memutar file asli.</p>
+                </div>
+            </div>
+
+            <!-- Non-Media Fallback Card -->
+            <div id="previewGenericCard" class="hidden bg-slate-900 border border-white/10 rounded-2xl p-8 text-center max-w-sm w-full shadow-2xl">
+                <div id="previewGenericIcon" class="w-16 h-16 mx-auto rounded-2xl bg-white/10 text-sky-400 flex items-center justify-center mb-4">
+                    <i data-lucide="file-text" class="w-8 h-8"></i>
+                </div>
+                <h4 id="previewGenericTitle" class="text-base font-bold text-white break-words">Nama Dokumen</h4>
+                <p id="previewGenericMeta" class="text-xs text-slate-400 mt-1.5">Ukuran • Tipe File</p>
+                <p class="text-xs text-slate-500 mt-4">Pratinjau langsung hanya tersedia untuk file Foto dan Video. Silakan unduh untuk membuka dokumen ini.</p>
+                <button id="previewGenericDownloadBtn" class="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-telegram-500 hover:bg-telegram-600 text-xs font-semibold text-white transition-colors">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    Unduh File Sekarang
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <script>
+        // ==========================================
+        // State & Storage Keys
+        // ==========================================
+        const STORAGE_CONFIG_KEY = 'telecloud_config_v1';
+        const STORAGE_FILES_KEY = 'telecloud_files_v1';
+        const STORAGE_AUTH_KEY = 'telecloud_auth_v1';
+        const STORAGE_ACCOUNTS_KEY = 'telecloud_accounts_v1';
+
+        let authSession = {
+            loggedIn: false,
+            phone: '',
+            groupName: 'Gudang File Pribadi',
+            groupId: '',
+            botUsername: ''
+        };
+
+        let accountsRegistry = {};
+
+        let config = {
+            botToken: '',
+            chatId: '',
+            demoMode: true,
+            botUsername: ''
+        };
+
+        let files = [];
+        let currentFilter = 'Semua';
+        let currentSearch = '';
+        let viewMode = 'grid'; // 'grid' | 'list'
+        let pendingDeleteId = null;
+
+        // Runtime ObjectURL map for local uploads in Demo Mode (not persisted in localStorage)
+        const sessionBlobUrls = new Map();
+
+        // Lightbox State
+        let currentZoom = 1;
+        let demoCanvasRaf = null;
+        let demoCanvasPlaying = false;
+        let demoCanvasTime = 0;
+
+        // SVG Data URL generators for vibrant Demo Photos
+        function createDemoPhotoSvg(title, subtitle, c1, c2, c3) {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+                <defs>
+                    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="${c1}"/>
+                        <stop offset="55%" stop-color="${c2}"/>
+                        <stop offset="100%" stop-color="${c3}"/>
+                    </linearGradient>
+                </defs>
+                <rect width="800" height="500" fill="url(#g)"/>
+                <circle cx="650" cy="140" r="90" fill="rgba(255,255,255,0.22)"/>
+                <path d="M0 390 Q220 270 430 360 T800 320 L800 500 L0 500 Z" fill="rgba(15,23,42,0.35)"/>
+                <path d="M0 430 Q260 350 520 420 T800 385 L800 500 L0 500 Z" fill="rgba(15,23,42,0.55)"/>
+                <text x="48" y="425" fill="#ffffff" font-family="Inter, sans-serif" font-size="34" font-weight="700">${title}</text>
+                <text x="48" y="460" fill="rgba(255,255,255,0.85)" font-family="Inter, sans-serif" font-size="18">${subtitle}</text>
+            </svg>`;
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        }
+
+        // Sample demo files for first-time visitors
+        const defaultDemoFiles = [
+            {
+                id: 'demo-img-1',
+                name: 'Liburan-Bali-Sunset.svg',
+                size: 4128768,
+                category: 'Gambar',
+                mime: 'image/svg+xml',
+                date: new Date(Date.now() - 86400000 * 1).toISOString(),
+                file_id: 'AgACAgUAAxkBAAIBaWdDemoImg789012',
+                message_id: 102,
+                isDemo: true,
+                previewUrl: createDemoPhotoSvg('Sunset di Uluwatu, Bali', 'Foto Contoh TeleCloud • Klik untuk Zoom', '#f97316', '#ec4899', '#4f46e5')
+            },
+            {
+                id: 'demo-img-2',
+                name: 'Pegunungan-Bromo-Pagi.svg',
+                size: 3254100,
+                category: 'Gambar',
+                mime: 'image/svg+xml',
+                date: new Date(Date.now() - 3600000 * 9).toISOString(),
+                file_id: 'AgACAgUAAxkBAAIBcWdDemoImg334455',
+                message_id: 104,
+                isDemo: true,
+                previewUrl: createDemoPhotoSvg('Sunrise Gunung Bromo', 'Foto Contoh TeleCloud • Mode Demo', '#0ea5e9', '#2563eb', '#1e293b')
+            },
+            {
+                id: 'demo-vid-1',
+                name: 'Highlight-Demo-TeleCloud.mp4',
+                size: 12451840,
+                category: 'Video',
+                mime: 'video/mp4',
+                date: new Date(Date.now() - 3600000 * 3).toISOString(),
+                file_id: 'BAACAgUAAxkBAAIBdWdDemoVid998877',
+                message_id: 105,
+                isDemo: true,
+                isSimulatedVideo: true
+            },
+            {
+                id: 'demo-1',
+                name: 'Laporan-Keuangan-2026.pdf',
+                size: 2457600,
+                category: 'Dokumen',
+                mime: 'application/pdf',
+                date: new Date(Date.now() - 86400000 * 2).toISOString(),
+                file_id: 'BQACAgUAAxkBAAIBZ2dDemoDoc123456',
+                message_id: 101,
+                isDemo: true
+            }
+        ];
+
+        // ==========================================
+        // Initialization
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            loadAuthSession();
+            setupEventListeners();
+            updateStatusUI();
+            renderFiles();
+            lucide.createIcons();
+        });
+
+        function loadAuthSession() {
+            try {
+                const savedAccounts = localStorage.getItem(STORAGE_ACCOUNTS_KEY);
+                if (savedAccounts) {
+                    accountsRegistry = JSON.parse(savedAccounts);
+                }
+                const savedAuth = localStorage.getItem(STORAGE_AUTH_KEY);
+                if (savedAuth) {
+                    authSession = { ...authSession, ...JSON.parse(savedAuth) };
+                }
+            } catch (e) {
+                console.error('Gagal memuat sesi login:', e);
+            }
+            const lockScreen = document.getElementById('authLockScreen');
+            if (!authSession.loggedIn) {
+                backToPhoneStep();
+                lockScreen.classList.remove('hidden');
+                lockScreen.classList.add('flex');
+            } else {
+                lockScreen.classList.add('hidden');
+                lockScreen.classList.remove('flex');
+            }
+        }
+
+        function saveAuthSession() {
+            localStorage.setItem(STORAGE_AUTH_KEY, JSON.stringify(authSession));
+            localStorage.setItem(STORAGE_ACCOUNTS_KEY, JSON.stringify(accountsRegistry));
+        }
+
+        function normalizePhone(rawPhone) {
+            return rawPhone.replace(/\s+/g, '').trim();
+        }
+
+        function enterDashboardWithAccount(phoneKey, accountData) {
+            authSession = {
+                loggedIn: true,
+                phone: accountData.displayPhone || phoneKey,
+                groupName: accountData.groupName,
+                groupId: accountData.groupId,
+                botUsername: accountData.botUsername
+            };
+            config.botUsername = accountData.botUsername;
+            if (!config.chatId) {
+                config.chatId = accountData.groupId;
+            }
+            saveConfig();
+            saveAuthSession();
+
+            const lockScreen = document.getElementById('authLockScreen');
+            lockScreen.classList.add('hidden');
+            lockScreen.classList.remove('flex');
+            updateStatusUI();
+            showToast(`Selamat datang! Menggunakan grup "${accountData.groupName}".`, 'success');
+        }
+
+        function loginWithPhoneOnly() {
+            const rawPhone = document.getElementById('authPhoneInput').value.trim();
+            const phoneKey = normalizePhone(rawPhone);
+
+            if (!phoneKey || phoneKey.length < 8) {
+                showToast('Masukkan nomor HP Telegram yang valid.', 'error');
+                return;
+            }
+
+            const existingAccount = accountsRegistry[phoneKey];
+            if (existingAccount && existingAccount.groupName && existingAccount.groupId) {
+                enterDashboardWithAccount(phoneKey, existingAccount);
+                return;
+            }
+
+            if (!existingAccount) {
+                const cleanDigits = phoneKey.replace(/\D/g, '').slice(-6) || Math.floor(100000 + Math.random() * 899999);
+                accountsRegistry[phoneKey] = {
+                    displayPhone: rawPhone,
+                    groupName: '',
+                    groupId: '',
+                    botUsername: `telecloud_${cleanDigits}_bot`
+                };
+                saveAuthSession();
+            }
+
+            // Redirect to Group Creation step because this phone number does not have a group yet
+            authSession.phone = rawPhone;
+            document.getElementById('authActivePhoneLabel').textContent = rawPhone;
+            document.getElementById('authGroupInput').value = '';
+            document.getElementById('authStepPhone').classList.add('hidden');
+            document.getElementById('authStepGroup').classList.remove('hidden');
+            lucide.createIcons();
+            showToast('Nomor belum punya grup. Silakan buat grup penyimpanan dulu.', 'info');
+        }
+
+        function backToPhoneStep() {
+            document.getElementById('authStepGroup').classList.add('hidden');
+            document.getElementById('authStepPhone').classList.remove('hidden');
+        }
+
+        function createInitialStorageGroup() {
+            const groupName = document.getElementById('authGroupInput').value.trim();
+            if (!groupName) {
+                showToast('Nama grup penyimpanan tidak boleh kosong.', 'error');
+                return;
+            }
+
+            const phoneKey = normalizePhone(authSession.phone);
+            const cleanDigits = phoneKey.replace(/\D/g, '').slice(-6) || Math.floor(100000 + Math.random() * 899999);
+            const generatedGroupId = `-100${Math.floor(1000000000 + Math.random() * 8999999999)}`;
+
+            const acc = accountsRegistry[phoneKey] || {
+                displayPhone: authSession.phone,
+                botUsername: `telecloud_${cleanDigits}_bot`
+            };
+            acc.groupName = groupName;
+            acc.groupId = generatedGroupId;
+            if (!acc.botUsername) {
+                acc.botUsername = `telecloud_${cleanDigits}_bot`;
+            }
+
+            accountsRegistry[phoneKey] = acc;
+            config.demoMode = true;
+            enterDashboardWithAccount(phoneKey, acc);
+        }
+
+        function lockApp() {
+            authSession.loggedIn = false;
+            saveAuthSession();
+            backToPhoneStep();
+            const lockScreen = document.getElementById('authLockScreen');
+            lockScreen.classList.remove('hidden');
+            lockScreen.classList.add('flex');
+            lucide.createIcons();
+            showToast('Website dikunci.', 'info');
+        }
+
+        function loadState() {
+            try {
+                const savedConfig = localStorage.getItem(STORAGE_CONFIG_KEY);
+                if (savedConfig) {
+                    config = { ...config, ...JSON.parse(savedConfig) };
+                }
+                const savedFiles = localStorage.getItem(STORAGE_FILES_KEY);
+                if (savedFiles) {
+                    files = JSON.parse(savedFiles);
+                } else {
+                    files = [...defaultDemoFiles];
+                    saveFiles();
+                }
+            } catch (e) {
+                console.error('Gagal memuat data dari localStorage:', e);
+                files = [...defaultDemoFiles];
+            }
+        }
+
+        function saveConfig() {
+            localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(config));
+        }
+
+        function saveFiles() {
+            localStorage.setItem(STORAGE_FILES_KEY, JSON.stringify(files));
+        }
+
+        // ==========================================
+        // Event Listeners
+        // ==========================================
+        function setupEventListeners() {
+            // File Input Change
+            const fileInput = document.getElementById('fileInput');
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) {
+                    handleFilesUpload(Array.from(e.target.files));
+                    e.target.value = '';
+                }
+            });
+
+            // Drag & Drop Events
+            const dropZone = document.getElementById('dropZone');
+            ['dragenter', 'dragover'].forEach(evtName => {
+                dropZone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.add('drag-active');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(evtName => {
+                dropZone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.remove('drag-active');
+                });
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                if (dt && dt.files.length > 0) {
+                    handleFilesUpload(Array.from(dt.files));
+                }
+            });
+
+            // Filter Tabs
+            document.querySelectorAll('.filter-tab').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.filter-tab').forEach(b => {
+                        b.classList.remove('active', 'bg-slate-900', 'text-white');
+                        b.classList.add('bg-slate-100', 'text-slate-600');
+                    });
+                    btn.classList.add('active', 'bg-slate-900', 'text-white');
+                    btn.classList.remove('bg-slate-100', 'text-slate-600');
+                    currentFilter = btn.getAttribute('data-cat');
+                    renderFiles();
+                });
+            });
+
+            // Search Input
+            document.getElementById('searchInput').addEventListener('input', (e) => {
+                currentSearch = e.target.value.trim().toLowerCase();
+                renderFiles();
+            });
+
+            // Confirm Delete Button
+            document.getElementById('confirmDeleteBtn').addEventListener('click', executeDeleteFile);
+
+            // ESC Key closes Preview & Modals
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    closePreviewModal();
+                    closeSettingsModal();
+                    closeDeleteModal();
+                }
+            });
+        }
+
+        function detectCategory(fileName, mimeType) {
+            const ext = fileName.split('.').pop().toLowerCase();
+            if (mimeType?.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'].includes(ext)) return 'Gambar';
+            if (mimeType?.startsWith('video/') || ['mp4', 'mkv', 'mov', 'avi', 'webm'].includes(ext)) return 'Video';
+            if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return 'Arsip';
+            if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv'].includes(ext)) return 'Dokumen';
+            return 'Lainnya';
+        }
+
+        function getCategoryStyle(category) {
+            switch (category) {
+                case 'Dokumen': return { icon: 'file-text', bg: 'bg-blue-50', text: 'text-blue-600', badge: 'bg-blue-50 text-blue-700 border-blue-200/60' };
+                case 'Gambar': return { icon: 'image', bg: 'bg-emerald-50', text: 'text-emerald-600', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200/60' };
+                case 'Video': return { icon: 'film', bg: 'bg-purple-50', text: 'text-purple-600', badge: 'bg-purple-50 text-purple-700 border-purple-200/60' };
+                case 'Arsip': return { icon: 'file-archive', bg: 'bg-amber-50', text: 'text-amber-600', badge: 'bg-amber-50 text-amber-700 border-amber-200/60' };
+                default: return { icon: 'file', bg: 'bg-slate-100', text: 'text-slate-600', badge: 'bg-slate-100 text-slate-700 border-slate-200' };
+            }
+        }
+
+        // ==========================================
+        // Status & Summary UI
+        // ==========================================
+        function updateStatusUI() {
+            const badgeBtn = document.getElementById('statusBadgeBtn');
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+
+            const cardIconBg = document.getElementById('statConnIconBg');
+            const cardIcon = document.getElementById('statConnIcon');
+            const cardTitle = document.getElementById('statConnTitle');
+            const cardSub = document.getElementById('statConnSub');
+
+            if (config.demoMode || !config.botToken || !config.chatId) {
+                badgeBtn.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border border-amber-200 bg-amber-50 text-amber-800 transition-all cursor-pointer';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+                text.textContent = 'Mode Demo';
+
+                cardIconBg.className = 'w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0';
+                cardIcon.setAttribute('data-lucide', 'flask-conical');
+                cardTitle.textContent = authSession.groupName || 'Mode Demo';
+                cardSub.textContent = authSession.phone ? `Akun: ${authSession.phone}` : 'Simulasi lokal di browser';
+            } else {
+                badgeBtn.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border border-emerald-200 bg-emerald-50 text-emerald-800 transition-all cursor-pointer';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                text.textContent = config.botUsername ? `@${config.botUsername}` : 'Terhubung';
+
+                cardIconBg.className = 'w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0';
+                cardIcon.setAttribute('data-lucide', 'check-circle-2');
+                cardTitle.textContent = 'Terhubung';
+                cardSub.textContent = config.botUsername ? `Bot: @${config.botUsername}` : 'Telegram Bot API aktif';
+            }
+            lucide.createIcons();
+        }
+
+        function updateSummaryStats() {
+            document.getElementById('statTotalFiles').textContent = files.length;
+            const totalBytes = files.reduce((acc, f) => acc + (f.size || 0), 0);
+            document.getElementById('statTotalSize').textContent = formatBytes(totalBytes);
+        }
+
+        // ==========================================
+        // Utility Helpers
+        // ==========================================
+        function formatBytes(bytes, decimals = 1) {
+            if (!bytes || bytes === 0) return '0 B';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+        }
+
+        function formatDate(isoString) {
+            if (!isoString) return '-';
+            try {
+                const d = new Date(isoString);
+                return d.toLocaleDateString('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            } catch (e) {
+                return isoString;
+            }
+        }
+
+        async function downloadFile(id) {
+            const file = files.find(f => f.id === id);
+            if (!file) return;
+
+            const localUrl = sessionBlobUrls.get(file.id) || file.previewUrl || '';
+            if (localUrl) {
+                const a = document.createElement('a');
+                a.href = localUrl;
+                a.download = file.name;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                showToast(`Mengunduh "${file.name}"...`, 'success');
+                return;
+            }
+
+            if (file.isDemo || config.demoMode || !config.botToken) {
+                showToast(`Mode Demo: Simulasi unduh untuk "${file.name}".`, 'info');
+                return;
+            }
+
+            try {
+                showToast('Mengambil tautan unduhan dari Telegram...', 'info');
+                const res = await fetch(`https://api.telegram.org/bot${config.botToken}/getFile?file_id=${encodeURIComponent(file.file_id)}`);
+                const data = await res.json();
+                if (!data.ok || !data.result?.file_path) {
+                    throw new Error(data.description || 'Gagal mengambil URL file (batas Bot API 20 MB)');
+                }
+                const downloadUrl = `https://api.telegram.org/file/bot${config.botToken}/${data.result.file_path}`;
+                window.open(downloadUrl, '_blank');
+            } catch (err) {
+                showToast(`Gagal mengunduh "${file.name}": ${err.message}`, 'error');
+            }
+        }
+
+        // ==========================================
+        // Settings Modal Logic
+        // ==========================================
+        function openSettingsModal() {
+            document.getElementById('demoModeToggle').checked = config.demoMode;
+            document.getElementById('botTokenInput').value = config.botToken || '';
+            document.getElementById('chatIdInput').value = config.chatId || '';
+            document.getElementById('testConnResult').textContent = '';
+
+            // Populate auto-provisioned bot & group info
+            document.getElementById('autoBotUsernameText').textContent = config.botUsername ? `@${config.botUsername}` : '@telecloud_auto_bot';
+            document.getElementById('autoGroupIdText').textContent = config.chatId || '-100 (Otomatis)';
+            document.getElementById('autoGroupNameText').textContent = authSession.groupName || 'Gudang File Pribadi';
+
+            const modal = document.getElementById('settingsModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeSettingsModal() {
+            const modal = document.getElementById('settingsModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleTokenVisibility() {
+            const input = document.getElementById('botTokenInput');
+            const eyeIcon = document.getElementById('tokenEyeIcon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                eyeIcon.setAttribute('data-lucide', 'eye-off');
+            } else {
+                input.type = 'password';
+                eyeIcon.setAttribute('data-lucide', 'eye');
+            }
+            lucide.createIcons();
+        }
+
+        async function testTelegramConnection() {
+            const token = document.getElementById('botTokenInput').value.trim();
+            const resultEl = document.getElementById('testConnResult');
+            const btn = document.getElementById('testConnBtn');
+
+            if (!token) {
+                resultEl.className = 'text-xs font-medium text-red-600';
+                resultEl.textContent = 'Masukkan Bot Token terlebih dahulu.';
+                return;
+            }
+
+            btn.disabled = true;
+            resultEl.className = 'text-xs font-medium text-slate-500';
+            resultEl.textContent = 'Menghubungi Telegram...';
+
+            try {
+                const res = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+                const data = await res.json();
+                if (data.ok && data.result) {
+                    config.botUsername = data.result.username;
+                    resultEl.className = 'text-xs font-semibold text-emerald-600';
+                    resultEl.textContent = `Berhasil! Terhubung ke @${data.result.username}`;
+                    showToast(`Koneksi sukses ke bot @${data.result.username}`, 'success');
+                } else {
+                    resultEl.className = 'text-xs font-medium text-red-600';
+                    resultEl.textContent = data.description || 'Token tidak valid.';
+                }
+            } catch (err) {
+                resultEl.className = 'text-xs font-medium text-red-600';
+                resultEl.textContent = 'Gagal terhubung (periksa koneksi internet / CORS).';
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function saveSettings() {
+            const demoMode = document.getElementById('demoModeToggle').checked;
+            const botToken = document.getElementById('botTokenInput').value.trim();
+            const chatId = document.getElementById('chatIdInput').value.trim();
+
+            if (!demoMode && (!botToken || !chatId)) {
+                showToast('Isi Bot Token & Chat ID, atau aktifkan Mode Demo.', 'error');
+                return;
+            }
+
+            config.demoMode = demoMode;
+            config.botToken = botToken;
+            config.chatId = chatId;
+            saveConfig();
+            updateStatusUI();
+            closeSettingsModal();
+            showToast(demoMode ? 'Pengaturan disimpan (Mode Demo aktif).' : 'Pengaturan Telegram disimpan!', 'success');
+        }
+
+        // ==========================================
+        // Upload Handler (Real Bot API + Demo Mode)
+        // ==========================================
+        async function handleFilesUpload(fileList) {
+            const progressContainer = document.getElementById('uploadProgressContainer');
+            const progressBar = document.getElementById('uploadProgressBar');
+            const progressText = document.getElementById('uploadProgressText');
+            const progressPercent = document.getElementById('uploadProgressPercent');
+            const selectedCat = document.getElementById('uploadCategory').value;
+
+            progressContainer.classList.remove('hidden');
+
+            for (let i = 0; i < fileList.length; i++) {
+                const file = fileList[i];
+                const category = selectedCat === 'Otomatis' ? detectCategory(file.name, file.type) : selectedCat;
+
+                // Check 50 MB Bot API limit
+                if (file.size > 50 * 1024 * 1024) {
+                    showToast(`"${file.name}" melebihi batas 50 MB Bot API standar.`, 'error');
+                    continue;
+                }
+
+                progressText.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-indigo-600"></i> Mengunggah (${i + 1}/${fileList.length}): ${file.name}`;
+                lucide.createIcons();
+
+                if (config.demoMode || !config.botToken || !config.chatId) {
+                    // Simulated upload progress
+                    progressBar.style.width = '30%';
+                    progressPercent.textContent = '30%';
+                    await new Promise(r => setTimeout(r, 350));
+                    progressBar.style.width = '80%';
+                    progressPercent.textContent = '80%';
+                    await new Promise(r => setTimeout(r, 300));
+                    progressBar.style.width = '100%';
+                    progressPercent.textContent = '100%';
+
+                    const newId = 'demo-' + Date.now() + '-' + i;
+                    // Create ObjectURL for instant Photo & Video playback in Demo Mode
+                    if (category === 'Gambar' || category === 'Video') {
+                        sessionBlobUrls.set(newId, URL.createObjectURL(file));
+                    }
+
+                    const newItem = {
+                        id: newId,
+                        name: file.name,
+                        size: file.size,
+                        category,
+                        mime: file.type || 'application/octet-stream',
+                        date: new Date().toISOString(),
+                        file_id: 'DEMO_' + Math.random().toString(36).substring(2, 16).toUpperCase(),
+                        message_id: Math.floor(1000 + Math.random() * 9000),
+                        isDemo: true
+                    };
+                    files.unshift(newItem);
+                    saveFiles();
+                    renderFiles();
+                    showToast(`"${file.name}" siap dipratinjau/diputar (Mode Demo).`, 'success');
+                } else {
+                    // Real Telegram Bot API Upload (sendPhoto / sendVideo / sendDocument)
+                    try {
+                        progressBar.style.width = '20%';
+                        progressPercent.textContent = '20%';
+
+                        const formData = new FormData();
+                        formData.append('chat_id', config.chatId);
+                        formData.append('caption', `📦 TeleCloud • [${category}] ${file.name}`);
+
+                        let endpoint = 'sendDocument';
+                        let fieldName = 'document';
+                        if (category === 'Gambar') {
+                            endpoint = 'sendPhoto';
+                            fieldName = 'photo';
+                        } else if (category === 'Video') {
+                            endpoint = 'sendVideo';
+                            fieldName = 'video';
+                        }
+                        formData.append(fieldName, file);
+
+                        const res = await fetch(`https://api.telegram.org/bot${config.botToken}/${endpoint}`, {
+                            method: 'POST',
+                            body: formData
+                        });
+
+                        progressBar.style.width = '85%';
+                        progressPercent.textContent = '85%';
+
+                        const data = await res.json();
+                        if (!data.ok) {
+                            throw new Error(data.description || 'Gagal mengunggah ke Telegram');
+                        }
+
+                        const doc = data.result.document || data.result.video || data.result.audio || (data.result.photo ? data.result.photo[data.result.photo.length - 1] : null);
+                        const fileId = doc ? doc.file_id : 'UNKNOWN';
+
+                        progressBar.style.width = '100%';
+                        progressPercent.textContent = '100%';
+
+                        const newId = 'tg-' + Date.now() + '-' + i;
+                        // Keep local ObjectURL for instant preview in current session
+                        if (category === 'Gambar' || category === 'Video') {
+                            sessionBlobUrls.set(newId, URL.createObjectURL(file));
+                        }
+
+                        const newItem = {
+                            id: newId,
+                            name: file.name,
+                            size: file.size,
+                            category,
+                            mime: file.type || 'application/octet-stream',
+                            date: new Date().toISOString(),
+                            file_id: fileId,
+                            message_id: data.result.message_id,
+                            isDemo: false
+                        };
+                        files.unshift(newItem);
+                        saveFiles();
+                        renderFiles();
+                        showToast(`"${file.name}" berhasil disimpan ke Telegram!`, 'success');
+                    } catch (err) {
+                        console.error(err);
+                        showToast(`Gagal mengunggah "${file.name}": ${err.message}`, 'error');
+                    }
+                }
+            }
+
+            setTimeout(() => {
+                progressContainer.classList.add('hidden');
+                progressBar.style.width = '0%';
+            }, 900);
+        }
+
+        // ==========================================
+        // File Manager Rendering
+        // ==========================================
+        function setViewMode(mode) {
+            viewMode = mode;
+            const gridBtn = document.getElementById('viewGridBtn');
+            const listBtn = document.getElementById('viewListBtn');
+            const gridEl = document.getElementById('filesGrid');
+            const listEl = document.getElementById('filesList');
+
+            if (mode === 'grid') {
+                gridBtn.className = 'p-1.5 rounded-lg bg-white text-indigo-600 shadow-sm transition-all';
+                listBtn.className = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-800 transition-all';
+                gridEl.classList.remove('hidden');
+                listEl.classList.add('hidden');
+            } else {
+                listBtn.className = 'p-1.5 rounded-lg bg-white text-indigo-600 shadow-sm transition-all';
+                gridBtn.className = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-800 transition-all';
+                listEl.classList.remove('hidden');
+                gridEl.classList.add('hidden');
+            }
+            renderFiles();
+        }
+
+        function renderFiles() {
+            updateSummaryStats();
+
+            const filtered = files.filter(f => {
+                const matchCat = currentFilter === 'Semua' || f.category === currentFilter;
+                const matchSearch = !currentSearch || f.name.toLowerCase().includes(currentSearch);
+                return matchCat && matchSearch;
+            });
+
+            const gridEl = document.getElementById('filesGrid');
+            const listEl = document.getElementById('filesList');
+            const tableBody = document.getElementById('filesTableBody');
+            const emptyState = document.getElementById('emptyState');
+
+            if (filtered.length === 0) {
+                gridEl.innerHTML = '';
+                tableBody.innerHTML = '';
+                gridEl.classList.add('hidden');
+                listEl.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            if (viewMode === 'grid') {
+                gridEl.classList.remove('hidden');
+                listEl.classList.add('hidden');
+            } else {
+                listEl.classList.remove('hidden');
+                gridEl.classList.add('hidden');
+            }
+
+            // Render Grid Cards
+            gridEl.innerHTML = filtered.map(f => {
+                const style = getCategoryStyle(f.category);
+                const localUrl = sessionBlobUrls.get(f.id) || f.previewUrl || '';
+                const isPhoto = f.category === 'Gambar';
+                const isVideo = f.category === 'Video';
+
+                let mediaHeader = '';
+                if (isPhoto && localUrl) {
+                    mediaHeader = `
+                        <div onclick="openPreview('${f.id}')" class="relative aspect-video w-full rounded-xl overflow-hidden bg-slate-100 cursor-pointer group/media">
+                            <img src="${localUrl}" alt="${f.name}" class="w-full h-full object-cover group-hover/media:scale-105 transition-transform duration-300">
+                            <div class="absolute inset-0 bg-slate-900/0 group-hover/media:bg-slate-900/30 transition-colors flex items-center justify-center">
+                                <span class="opacity-0 group-hover/media:opacity-100 transition-opacity bg-white/90 text-slate-900 text-[11px] font-semibold px-3 py-1.5 rounded-full flex items-center gap-1 shadow">
+                                    <i data-lucide="eye" class="w-3.5 h-3.5"></i> Lihat
+                                </span>
+                            </div>
+                            <span class="absolute top-2 right-2 text-[10px] font-semibold px-2 py-0.5 rounded-full border backdrop-blur-sm bg-white/85 ${style.badge}">Foto</span>
+                        </div>`;
+                } else if (isVideo) {
+                    mediaHeader = `
+                        <div onclick="openPreview('${f.id}')" class="relative aspect-video w-full rounded-xl overflow-hidden bg-slate-900 cursor-pointer group/media flex items-center justify-center">
+                            ${localUrl ? `<video src="${localUrl}" muted preload="metadata" class="w-full h-full object-cover opacity-80 group-hover/media:opacity-100 transition-opacity"></video>` : `<div class="absolute inset-0 bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900"></div>`}
+                            <div class="absolute inset-0 flex items-center justify-center bg-black/25 group-hover/media:bg-black/40 transition-colors">
+                                <div class="w-12 h-12 rounded-full bg-telegram-500/95 text-white flex items-center justify-center shadow-lg shadow-sky-500/30 group-hover/media:scale-110 transition-transform">
+                                    <i data-lucide="play" class="w-5 h-5 fill-current ml-0.5"></i>
+                                </div>
+                            </div>
+                            <span class="absolute top-2 right-2 text-[10px] font-semibold px-2 py-0.5 rounded-full border backdrop-blur-sm bg-white/90 ${style.badge}">Video</span>
+                        </div>`;
+                } else {
+                    mediaHeader = `
+                        <div onclick="openPreview('${f.id}')" class="flex items-start justify-between gap-2 cursor-pointer">
+                            <div class="w-11 h-11 rounded-xl ${style.bg} ${style.text} flex items-center justify-center shrink-0">
+                                <i data-lucide="${style.icon}" class="w-5 h-5"></i>
+                            </div>
+                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${style.badge}">${f.category}</span>
+                        </div>`;
+                }
+
+                const primaryBtnLabel = isVideo ? 'Putar' : (isPhoto ? 'Lihat' : 'Unduh');
+                const primaryBtnIcon = isVideo ? 'play' : (isPhoto ? 'eye' : 'download');
+                const primaryBtnAction = (isPhoto || isVideo) ? `openPreview('${f.id}')` : `downloadFile('${f.id}')`;
+
+                return `
+                <div class="group bg-white rounded-2xl border border-slate-200/80 hover:border-telegram-500/50 hover:shadow-md transition-all p-3.5 flex flex-col justify-between gap-3">
+                    <div>
+                        ${mediaHeader}
+                        <h4 onclick="openPreview('${f.id}')" class="text-sm font-semibold text-slate-900 mt-3 truncate cursor-pointer hover:text-telegram-600 transition-colors" title="${f.name}">${f.name}</h4>
+                        <div class="flex items-center gap-2 text-xs text-slate-500 mt-1">
+                            <span>${formatBytes(f.size)}</span>
+                            <span>•</span>
+                            <span class="truncate">${formatDate(f.date).split(',')[0]}</span>
+                        </div>
+                        <div class="mt-2.5 flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[10px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded" title="Message ID">MSG #${f.message_id}</span>
+                            ${f.isDemo ? '<span class="text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200/60 px-1.5 py-0.5 rounded">Demo</span>' : '<span class="text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-1.5 py-0.5 rounded">Live</span>'}
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-1.5">
+                        <button onclick="${primaryBtnAction}" class="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-semibold text-telegram-700 bg-telegram-50 hover:bg-telegram-100 rounded-xl transition-colors">
+                            <i data-lucide="${primaryBtnIcon}" class="w-3.5 h-3.5"></i>
+                            ${primaryBtnLabel}
+                        </button>
+                        ${(isPhoto || isVideo) ? `<button onclick="downloadFile('${f.id}')" title="Unduh File" class="p-1.5 text-slate-500 hover:text-telegram-600 hover:bg-slate-100 rounded-xl transition-colors"><i data-lucide="download" class="w-4 h-4"></i></button>` : ''}
+                        <button onclick="copyFileId('${f.file_id}')" title="Salin File ID" class="p-1.5 text-slate-500 hover:text-telegram-600 hover:bg-slate-100 rounded-xl transition-colors">
+                            <i data-lucide="copy" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="promptDeleteFile('${f.id}')" title="Hapus File" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+                `;
+            }).join('');
+
+            // Render List Rows
+            tableBody.innerHTML = filtered.map(f => {
+                const style = getCategoryStyle(f.category);
+                const localUrl = sessionBlobUrls.get(f.id) || f.previewUrl || '';
+                const isPhoto = f.category === 'Gambar';
+                const isVideo = f.category === 'Video';
+
+                let thumbHtml = `<div class="w-10 h-10 rounded-lg ${style.bg} ${style.text} flex items-center justify-center shrink-0"><i data-lucide="${style.icon}" class="w-4 h-4"></i></div>`;
+                if (isPhoto && localUrl) {
+                    thumbHtml = `<div class="w-10 h-10 rounded-lg overflow-hidden bg-slate-100 shrink-0"><img src="${localUrl}" alt="${f.name}" class="w-full h-full object-cover"></div>`;
+                } else if (isVideo) {
+                    thumbHtml = `<div class="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 relative overflow-hidden"><i data-lucide="play" class="w-4 h-4 fill-current text-telegram-500"></i></div>`;
+                }
+
+                return `
+                <tr class="hover:bg-slate-50/80 transition-colors">
+                    <td class="py-3 pl-2 pr-3">
+                        <div onclick="openPreview('${f.id}')" class="flex items-center gap-3 min-w-[180px] cursor-pointer group/row">
+                            ${thumbHtml}
+                            <span class="font-medium text-slate-900 group-hover/row:text-telegram-600 transition-colors truncate max-w-[220px]" title="${f.name}">${f.name}</span>
+                        </div>
+                    </td>
+                    <td class="py-3 pr-3">
+                        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ${style.badge}">${f.category}</span>
+                    </td>
+                    <td class="py-3 pr-3 text-xs text-slate-600 whitespace-nowrap">${formatBytes(f.size)}</td>
+                    <td class="py-3 pr-3 hidden md:table-cell">
+                        <span class="text-[11px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">MSG #${f.message_id}</span>
+                    </td>
+                    <td class="py-3 pr-3 text-xs text-slate-500 hidden sm:table-cell whitespace-nowrap">${formatDate(f.date)}</td>
+                    <td class="py-3 pr-2 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1">
+                            ${(isPhoto || isVideo) ? `<button onclick="openPreview('${f.id}')" title="${isVideo ? 'Putar Video' : 'Lihat Foto'}" class="p-1.5 text-telegram-600 hover:bg-telegram-50 rounded-lg transition-colors"><i data-lucide="${isVideo ? 'play' : 'eye'}" class="w-4 h-4"></i></button>` : ''}
+                            <button onclick="downloadFile('${f.id}')" title="Unduh File" class="p-1.5 text-slate-600 hover:text-telegram-600 hover:bg-telegram-50 rounded-lg transition-colors">
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="copyFileId('${f.file_id}')" title="Salin File ID" class="p-1.5 text-slate-500 hover:text-telegram-600 hover:bg-slate-100 rounded-lg transition-colors">
+                                <i data-lucide="copy" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="promptDeleteFile('${f.id}')" title="Hapus File" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // Media Preview / Lightbox / Video Player
+        // ==========================================
+        async function openPreview(id) {
+            const file = files.find(f => f.id === id);
+            if (!file) return;
+
+            const modal = document.getElementById('previewModal');
+            const imgEl = document.getElementById('previewImage');
+            const vidEl = document.getElementById('previewVideo');
+            const demoVidBox = document.getElementById('previewDemoVideoBox');
+            const genericCard = document.getElementById('previewGenericCard');
+            const loadingEl = document.getElementById('previewLoading');
+            const zoomControls = document.getElementById('photoZoomControls');
+            const headerIcon = document.getElementById('previewHeaderIcon');
+
+            // Reset visibility
+            imgEl.classList.add('hidden');
+            vidEl.classList.add('hidden');
+            vidEl.pause();
+            vidEl.removeAttribute('src');
+            demoVidBox.classList.add('hidden');
+            genericCard.classList.add('hidden');
+            loadingEl.classList.add('hidden');
+            zoomControls.classList.add('hidden');
+            zoomControls.classList.remove('flex');
+            stopDemoCanvasVideo();
+            resetZoom();
+
+            // Set header info
+            document.getElementById('previewFileName').textContent = file.name;
+            document.getElementById('previewFileMeta').textContent = `${formatBytes(file.size)} • ${formatDate(file.date)}`;
+            document.getElementById('previewDownloadBtn').onclick = () => downloadFile(file.id);
+
+            const style = getCategoryStyle(file.category);
+            headerIcon.innerHTML = `<i data-lucide="${style.icon}" class="w-5 h-5 text-sky-400"></i>`;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+
+            const isPhoto = file.category === 'Gambar';
+            const isVideo = file.category === 'Video';
+
+            if (!isPhoto && !isVideo) {
+                document.getElementById('previewGenericTitle').textContent = file.name;
+                document.getElementById('previewGenericMeta').textContent = `${formatBytes(file.size)} • ${file.category}`;
+                document.getElementById('previewGenericIcon').innerHTML = `<i data-lucide="${style.icon}" class="w-8 h-8"></i>`;
+                document.getElementById('previewGenericDownloadBtn').onclick = () => downloadFile(file.id);
+                genericCard.classList.remove('hidden');
+                lucide.createIcons();
+                return;
+            }
+
+            // Check for local Blob URL or SVG previewUrl first
+            let mediaUrl = sessionBlobUrls.get(file.id) || file.previewUrl || '';
+
+            if (!mediaUrl && file.isSimulatedVideo) {
+                demoVidBox.classList.remove('hidden');
+                startDemoCanvasVideo();
+                lucide.createIcons();
+                return;
+            }
+
+            // If Live Telegram file without local session URL, fetch via getFile
+            if (!mediaUrl && !file.isDemo && !config.demoMode && config.botToken) {
+                loadingEl.classList.remove('hidden');
+                loadingEl.classList.add('flex');
+                try {
+                    const res = await fetch(`https://api.telegram.org/bot${config.botToken}/getFile?file_id=${encodeURIComponent(file.file_id)}`);
+                    const data = await res.json();
+                    if (!data.ok || !data.result?.file_path) {
+                        throw new Error(data.description || 'Gagal mengambil URL media (batas Bot API 20 MB)');
+                    }
+                    mediaUrl = `https://api.telegram.org/file/bot${config.botToken}/${data.result.file_path}`;
+                } catch (err) {
+                    loadingEl.classList.add('hidden');
+                    loadingEl.classList.remove('flex');
+                    showToast(`Gagal memuat preview: ${err.message}`, 'error');
+                    genericCard.classList.remove('hidden');
+                    return;
+                } finally {
+                    loadingEl.classList.add('hidden');
+                    loadingEl.classList.remove('flex');
+                }
+            }
+
+            if (!mediaUrl) {
+                genericCard.classList.remove('hidden');
+                showToast('Preview sesi lokal telah kedaluwarsa. Unggah ulang file untuk memutar.', 'info');
+                return;
+            }
+
+            if (isPhoto) {
+                imgEl.src = mediaUrl;
+                imgEl.classList.remove('hidden');
+                zoomControls.classList.remove('hidden');
+                zoomControls.classList.add('flex');
+            } else if (isVideo) {
+                vidEl.src = mediaUrl;
+                vidEl.classList.remove('hidden');
+                vidEl.play().catch(() => {});
+            }
+        }
+
+        function closePreviewModal() {
+            const modal = document.getElementById('previewModal');
+            const vidEl = document.getElementById('previewVideo');
+            vidEl.pause();
+            vidEl.removeAttribute('src');
+            stopDemoCanvasVideo();
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function handleBackdropClick(e) {
+            if (e.target.id === 'previewBackdrop') {
+                closePreviewModal();
+            }
+        }
+
+        function adjustZoom(delta) {
+            currentZoom = Math.min(3, Math.max(0.5, currentZoom + delta));
+            document.getElementById('previewImage').style.transform = `scale(${currentZoom})`;
+            document.getElementById('zoomLevelText').textContent = Math.round(currentZoom * 100) + '%';
+        }
+
+        function resetZoom() {
+            currentZoom = 1;
+            const imgEl = document.getElementById('previewImage');
+            if (imgEl) imgEl.style.transform = 'scale(1)';
+            const label = document.getElementById('zoomLevelText');
+            if (label) label.textContent = '100%';
+        }
+
+        // Interactive Canvas Animation for Simulated Demo Video
+        function startDemoCanvasVideo() {
+            demoCanvasPlaying = true;
+            updateDemoPlayBtn();
+            renderDemoCanvasFrame();
+        }
+
+        function stopDemoCanvasVideo() {
+            demoCanvasPlaying = false;
+            if (demoCanvasRaf) {
+                cancelAnimationFrame(demoCanvasRaf);
+                demoCanvasRaf = null;
+            }
+        }
+
+        function toggleDemoCanvasVideo() {
+            demoCanvasPlaying = !demoCanvasPlaying;
+            updateDemoPlayBtn();
+            if (demoCanvasPlaying) renderDemoCanvasFrame();
+        }
+
+        function updateDemoPlayBtn() {
+            const btn = document.getElementById('demoPlayPauseBtn');
+            if (!btn) return;
+            btn.innerHTML = demoCanvasPlaying
+                ? '<i data-lucide="pause" class="w-4 h-4"></i><span>Pause</span>'
+                : '<i data-lucide="play" class="w-4 h-4"></i><span>Play</span>';
+            lucide.createIcons();
+        }
+
+        function renderDemoCanvasFrame() {
+            const canvas = document.getElementById('demoVideoCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+
+            demoCanvasTime += 0.03;
+
+            const grad = ctx.createLinearGradient(0, 0, w, h);
+            grad.addColorStop(0, '#0f172a');
+            grad.addColorStop(0.5, '#1e3a8a');
+            grad.addColorStop(1, '#229ED9');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Moving waves / circles
+            for (let i = 0; i < 4; i++) {
+                const x = w / 2 + Math.cos(demoCanvasTime + i * 1.5) * 160;
+                const y = h / 2 + Math.sin(demoCanvasTime * 1.3 + i) * 70;
+                ctx.beginPath();
+                ctx.arc(x, y, 42 + i * 10, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255,255,255,${0.08 + i * 0.03})`;
+                ctx.fill();
+            }
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 28px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('TeleCloud Video Player', w / 2, h / 2 - 6);
+
+            ctx.fillStyle = 'rgba(226,232,240,0.85)';
+            ctx.font = '15px Inter, sans-serif';
+            ctx.fillText('Simulasi Pemutar Video • ' + demoCanvasTime.toFixed(1) + ' dtk', w / 2, h / 2 + 26);
+
+            if (demoCanvasPlaying) {
+                demoCanvasRaf = requestAnimationFrame(renderDemoCanvasFrame);
+            }
+        }
+
+        function copyFileId(fileId) {
+            const tempInput = document.createElement('input');
+            tempInput.value = fileId;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showToast('File ID berhasil disalin ke clipboard!', 'success');
+            } catch (e) {
+                showToast('Gagal menyalin File ID.', 'error');
+            }
+            document.body.removeChild(tempInput);
+        }
+
+        function promptDeleteFile(id) {
+            const file = files.find(f => f.id === id);
+            if (!file) return;
+            pendingDeleteId = id;
+            const desc = file.isDemo
+                ? `File simulasi "${file.name}" akan dihapus dari browser Anda.`
+                : `File "${file.name}" akan dihapus dari daftar lokal dan pesan Telegram (MSG #${file.message_id}) jika masih tersedia.`;
+            document.getElementById('deleteModalDesc').textContent = desc;
+            const modal = document.getElementById('deleteModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDeleteModal() {
+            pendingDeleteId = null;
+            const modal = document.getElementById('deleteModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function executeDeleteFile() {
+            if (!pendingDeleteId) return;
+            const file = files.find(f => f.id === pendingDeleteId);
+            closeDeleteModal();
+            if (!file) return;
+
+            if (!file.isDemo && !config.demoMode && config.botToken && config.chatId && file.message_id) {
+                try {
+                    await fetch(`https://api.telegram.org/bot${config.botToken}/deleteMessage`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            chat_id: config.chatId,
+                            message_id: file.message_id
+                        })
+                    });
+                } catch (e) {
+                    console.warn('Gagal menghapus pesan di Telegram:', e);
+                }
+            }
+
+            files = files.filter(f => f.id !== file.id);
+            saveFiles();
+            renderFiles();
+            showToast(`"${file.name}" berhasil dihapus.`, 'success');
+        }
+
+        // ==========================================
+        // Toast Notifications
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-red-600 text-white',
+                info: 'bg-slate-900 text-white'
+            };
+            const icons = {
+                success: 'check-circle',
+                error: 'alert-circle',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-xs font-medium transform transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `<i data-lucide="${icons[type] || icons.info}" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
